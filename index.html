@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Soil Erosion & Forest Cover Model | ಮಣ್ಣಿನ ಸವೆತ ಮಾದರಿ</title>
+
+  <!-- Tailwind CSS for responsive frosted glassmorphic HUD -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts supporting English & Kannada Unicode -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Three.js ES Module Importmap (jsDelivr CDN) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --glass-dark: rgba(15, 23, 42, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --glass-shadow: 0 10px 32px rgba(0, 0, 0, 0.28);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans Kannada', sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    #label-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Dark Frosted Glassmorphism */
+    .glass {
+      background: var(--glass-dark);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+    }
+
+    /* Floating 3D CSS2D Callout Labels */
+    .label-3d {
+      padding: 3px 9px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.25;
+      white-space: nowrap;
+      color: #f8fafc;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      transition: opacity 0.25s ease;
+    }
+    .label-3d.bare {
+      background: rgba(120, 53, 15, 0.88);
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+    .label-3d.veg {
+      background: rgba(6, 78, 59, 0.88);
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+    .label-3d.rain {
+      background: rgba(12, 74, 110, 0.88);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .label-3d.subtle {
+      font-size: 10px;
+      padding: 2px 7px;
+      background: rgba(30, 41, 59, 0.78);
+      color: #e2e8f0;
+    }
+    .labels-hidden .label-3d {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    /* Active button styling */
+    .btn-active {
+      background: #0ea5e9 !important;
+      color: #ffffff !important;
+      border-color: #38bdf8 !important;
+      box-shadow: 0 0 14px rgba(14, 165, 233, 0.45);
+    }
+    .btn-rain-active {
+      background: #0284c7 !important;
+      color: #ffffff !important;
+      border-color: #7dd3fc !important;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].tilt-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.22);
+      outline: none;
+    }
+    input[type="range"].tilt-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    }
+    input[type="range"].tilt-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
+
+    @keyframes pulseRain {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.7; }
+    }
+    .rain-dot { animation: pulseRain 1s infinite ease-in-out; }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Canvas & CSS2D Labels -->
+  <div id="canvas-container"></div>
+  <div id="label-container"></div>
+
+  <!-- TOP HUD BAR -->
+  <header class="fixed top-2 left-2 right-2 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Title Card -->
+    <div class="glass pointer-events-auto rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center gap-2.5 max-w-full">
+      <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-sky-500 flex items-center justify-center text-white shadow-sm shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 22v-8m0 0c-3.5 0-6-2.5-6-6 3.5 0 6 2.5 6 6zm0 0c3.5 0 6-2.5 6-6-3.5 0-6 2.5-6 6zM5 10c-1.5 0-2.5 1-2.5 2.5M19 10c1.5 0 2.5 1 2.5 2.5"/>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 id="ui-title" class="text-sm sm:text-base font-bold leading-tight text-white truncate">
+          Soil Erosion & Forest Cover Model
+        </h1>
+        <p id="ui-subtitle" class="text-[10px] sm:text-xs text-slate-300 truncate">
+          Grade 6 Science • Vegetation & Surface Runoff
+        </p>
+      </div>
+    </div>
+
+    <!-- Right Quick Actions -->
+    <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+      <!-- Bilingual Toggle -->
+      <button id="btn-lang" type="button" class="glass hover:bg-slate-800/90 active:scale-95 transition rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer">
+        ಕನ್ನಡ
+      </button>
+
+      <!-- Labels ON/OFF -->
+      <button id="btn-labels" type="button" class="glass hover:bg-slate-800/90 active:scale-95 transition rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer btn-active">
+        <span id="ui-lbl-btn">Labels: ON</span>
+      </button>
+
+      <!-- Comparison Table Toggle -->
+      <button id="btn-table" type="button" class="glass hover:bg-slate-800/90 active:scale-95 transition rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer btn-active">
+        <span id="ui-table-btn">Compare</span>
+      </button>
+
+      <!-- MORE INFO -->
+      <button id="btn-info" type="button" class="glass hover:bg-slate-800/90 active:scale-95 transition rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-sky-300 border-sky-400/30 cursor-pointer">
+        <span id="ui-info-btn">MORE INFO</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- FLOATING RAYCASTER INSPECTION POPUP (Bottle A/B or Glass A/B) -->
+  <div id="inspect-card" class="hidden fixed left-2 top-20 sm:top-24 z-20 glass rounded-2xl p-3.5 w-60 sm:w-68 transition-all duration-200">
+    <div class="flex items-center justify-between mb-1.5">
+      <div class="flex items-center gap-2">
+        <span id="insp-dot" class="w-3 h-3 rounded-full"></span>
+        <h3 id="insp-title" class="text-sm font-bold text-white">Bottle A</h3>
+      </div>
+      <button id="insp-close" type="button" class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-0.5 rounded cursor-pointer">✕</button>
+    </div>
+    <p id="insp-note" class="text-[11px] text-slate-300 mb-2.5 leading-snug"></p>
+    <div class="grid grid-cols-2 gap-1.5 text-xs">
+      <div class="bg-white/10 rounded-xl px-2.5 py-1.5">
+        <div id="insp-lbl-vol" class="text-[10px] text-slate-300">Collected</div>
+        <div id="insp-val-vol" class="font-bold text-sky-300">0.0 mL</div>
+      </div>
+      <div class="bg-white/10 rounded-xl px-2.5 py-1.5">
+        <div id="insp-lbl-loss" class="text-[10px] text-slate-300">Soil Loss</div>
+        <div id="insp-val-loss" class="font-bold text-amber-300">0.0 g</div>
+      </div>
+      <div class="col-span-2 bg-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between">
+        <span id="insp-lbl-turb" class="text-[10px] text-slate-300">Water Turbidity</span>
+        <span id="insp-val-turb" class="font-semibold text-white">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIVE COMPARISON TABLE OVERLAY -->
+  <section id="comp-panel" class="fixed right-2 top-20 sm:top-24 z-20 glass rounded-2xl p-3 w-[calc(100vw-16px)] sm:w-[360px] max-w-full max-h-[55vh] overflow-auto custom-scroll">
+    <div class="flex items-center justify-between mb-2">
+      <h2 id="ui-comp-heading" class="text-xs sm:text-sm font-bold text-white">
+        Live Comparison Table
+      </h2>
+      <button id="comp-close" type="button" class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-0.5 rounded hover:bg-white/10 cursor-pointer">✕</button>
+    </div>
+    <table class="w-full text-[11px] sm:text-xs text-left border-collapse">
+      <thead>
+        <tr class="border-b border-white/15 text-slate-300">
+          <th id="th-metric" class="py-1.5 pr-2 font-semibold">Metric</th>
+          <th id="th-bottle-a" class="py-1.5 px-1.5 font-semibold text-amber-300 text-right">Bare Soil (A)</th>
+          <th id="th-bottle-b" class="py-1.5 pl-1.5 font-semibold text-emerald-300 text-right">Vegetated (B)</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-white/10">
+        <tr>
+          <td id="row-vol-lbl" class="py-2 pr-2 text-slate-200">Volume Collected (mL)</td>
+          <td id="val-a-vol" class="py-2 px-1.5 text-right font-mono font-bold text-white">0.0</td>
+          <td id="val-b-vol" class="py-2 pl-1.5 text-right font-mono font-bold text-white">0.0</td>
+        </tr>
+        <tr>
+          <td id="row-clarity-lbl" class="py-2 pr-2 text-slate-200">Water Clarity</td>
+          <td id="val-a-clarity" class="py-2 px-1.5 text-right font-semibold text-amber-300">Muddy</td>
+          <td id="val-b-clarity" class="py-2 pl-1.5 text-right font-semibold text-emerald-300">Clear</td>
+        </tr>
+        <tr>
+          <td id="row-eroded-lbl" class="py-2 pr-2 text-slate-200">Eroded Soil (g)</td>
+          <td id="val-a-eroded" class="py-2 px-1.5 text-right font-mono font-bold text-amber-300">0.0 g</td>
+          <td id="val-b-eroded" class="py-2 pl-1.5 text-right font-mono font-bold text-emerald-300">0.0 g</td>
+        </tr>
+      </tbody>
+    </table>
+    <p id="ui-comp-hint" class="mt-2 text-[10px] text-slate-300 leading-snug">
+      Click any bottle or collection glass to inspect detailed soil loss & turbidity.
+    </p>
+  </section>
+
+  <!-- BOTTOM CONTROL DOCK -->
+  <footer class="fixed bottom-2 left-2 right-2 z-20 flex justify-center pointer-events-none">
+    <div class="glass pointer-events-auto rounded-2xl p-2 sm:p-2.5 flex flex-wrap items-center justify-center gap-2 sm:gap-3 max-w-5xl">
+      <!-- Trigger Rain Button -->
+      <button id="btn-rain" type="button" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 text-white text-xs sm:text-sm font-bold flex items-center gap-2 border border-sky-400/50 transition cursor-pointer">
+        <span id="rain-dot" class="w-2 h-2 rounded-full bg-sky-200"></span>
+        <span id="ui-rain-btn">Trigger Rain</span>
+      </button>
+
+      <!-- Reset Button -->
+      <button id="btn-reset" type="button" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 active:scale-95 text-white text-xs sm:text-sm font-semibold border border-white/15 transition cursor-pointer">
+        <span id="ui-reset-btn">Reset</span>
+      </button>
+
+      <!-- Tilt Angle Slider -->
+      <div class="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-1.5 border border-white/10">
+        <label for="tilt-slider" id="ui-tilt-lbl" class="text-[11px] sm:text-xs font-semibold text-slate-200 whitespace-nowrap">
+          Tilt Angle
+        </label>
+        <input id="tilt-slider" type="range" min="10" max="35" value="22" step="1" class="tilt-slider w-20 sm:w-28" />
+        <span id="tilt-val" class="font-mono text-xs font-bold text-sky-300 w-8 text-right">22°</span>
+      </div>
+
+      <!-- Camera Presets -->
+      <div class="flex items-center bg-black/30 rounded-xl p-0.5 gap-0.5 border border-white/10">
+        <button data-cam="front" class="cam-btn btn-active px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-200 transition cursor-pointer">Front</button>
+        <button data-cam="side" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-200 transition cursor-pointer">Side Slope</button>
+        <button data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-200 transition cursor-pointer">Top</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MORE INFO MODAL -->
+  <div id="info-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-slate-950/65 backdrop-blur-sm">
+    <div class="glass bg-slate-900/95 rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-white/20">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
+        <h2 id="info-modal-title" class="text-base sm:text-lg font-bold text-white">
+          Soil Erosion & Forest Cover — Concept Guide
+        </h2>
+        <button id="info-close" type="button" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-300 font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="info-modal-body" class="p-5 overflow-y-auto custom-scroll space-y-3.5 text-xs sm:text-sm text-slate-200 leading-relaxed">
+        <!-- Populated dynamically for EN / KN -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 glass rounded-full px-4 py-1.5 text-xs font-semibold text-white shadow-lg pointer-events-none"></div>
+
+  <!-- MAIN THREE.JS SIMULATION SCRIPT -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+    // -------------------------------------------------------------------------
+    // 1. BILINGUAL DICTIONARY (English / Kannada)
+    // -------------------------------------------------------------------------
+    const I18N = {
+      en: {
+        title: "Soil Erosion & Forest Cover Model",
+        subtitle: "Grade 6 Science • Vegetation & Surface Runoff",
+        langBtn: "ಕನ್ನಡ",
+        labelsOn: "Labels: ON",
+        labelsOff: "Labels: OFF",
+        tableBtn: "Compare",
+        infoBtn: "MORE INFO",
+        rainStart: "Trigger Rain",
+        rainStop: "Stop Rain",
+        reset: "Reset",
+        tiltLbl: "Tilt Angle",
+        camFront: "Front",
+        camSide: "Side Slope",
+        camTop: "Top",
+        compHeading: "Live Comparison Table",
+        thMetric: "Metric",
+        thA: "Bare Soil (A)",
+        thB: "Vegetated (B)",
+        rowVol: "Volume Collected (mL)",
+        rowClarity: "Water Clarity",
+        rowEroded: "Eroded Soil (g)",
+        muddy: "Muddy",
+        clear: "Clear",
+        compHint: "Click any bottle or collection glass to inspect detailed soil loss & turbidity.",
+        inspVol: "Collected",
+        inspLoss: "Soil Loss",
+        inspTurb: "Water Turbidity",
+        // 3D Labels
+        lblBareSoil: "Bare Soil (Bottle A)",
+        lblVegSoil: "Vegetation Cover (Bottle B)",
+        lblMudRunoff: "Sediment Runoff",
+        lblClearInf: "Clear Infiltration",
+        lblRainCup: "200 mL Rain Cup",
+        lblGlassA: "Glass A",
+        lblGlassB: "Glass B",
+        // Inspection cards
+        bottleATitle: "Bottle A • Bare Soil",
+        bottleANote: "No roots or leaf litter to slow raindrops. Fast surface runoff washes away loose fertile topsoil.",
+        bottleBTitle: "Bottle B • Vegetated Soil",
+        bottleBNote: "Grass blades break raindrop impact while roots bind soil particles and boost groundwater infiltration.",
+        glassATitle: "Glass A • Muddy Runoff",
+        glassANote: "High turbidity! Suspended clay and silt settle into a thick brown mud layer at the bottom.",
+        glassBTitle: "Glass B • Clear Infiltration",
+        glassBNote: "Low turbidity! Water filters slowly through leaf litter and root channels with minimal soil loss.",
+        toastRainOn: "Rainfall started! Watch Bottle A vs Bottle B runoff.",
+        toastRainOff: "Rainfall paused.",
+        toastReset: "Simulation reset.",
+        infoTitle: "Soil Erosion & Forest Cover — Concept Guide",
+        infoHTML: `
+          <div class="p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/30">
+            <h3 class="font-bold text-emerald-300 mb-1">1. Root Binding & Leaf Litter</h3>
+            <p>In <strong>Bottle B (Vegetated Soil)</strong>, grass blades cushion the impact of falling raindrops. Dry leaf litter and twigs act like a sponge, slowing surface runoff so water can soak into the ground, while dense roots bind soil particles firmly together.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-amber-950/60 border border-amber-500/30">
+            <h3 class="font-bold text-amber-300 mb-1">2. Topsoil Conservation</h3>
+            <p>In <strong>Bottle A (Bare Soil)</strong>, raindrops strike loose soil directly, dislodging particles and carrying away the nutrient-rich topsoil. This causes severe <strong>soil erosion</strong> and makes the collected water dark and muddy.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-sky-950/60 border border-sky-500/30">
+            <h3 class="font-bold text-sky-300 mb-1">3. Groundwater Recharge</h3>
+            <p>Slow infiltration through vegetated soil refills underground aquifers (groundwater), prevents flash floods, and keeps rivers cleaner.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/30">
+            <h3 class="font-bold text-rose-300 mb-1">4. Impacts of Deforestation & Slope</h3>
+            <p>Cutting down forests exposes steep slopes to rapid erosion. Try increasing the <strong>Tilt Angle</strong> slider to see how steeper slopes accelerate both runoff speed and soil loss!</p>
+          </div>
+        `
+      },
+      kn: {
+        title: "ಮಳೆನೀರು ಇಂಗುವಿಕೆ ಮತ್ತು ಸಸ್ಯಗಳ ಪಾತ್ರ – ಮಣ್ಣಿನ ಸವೆತ ಮಾದರಿ",
+        subtitle: "6ನೇ ತರಗತಿ ವಿಜ್ಞಾನ • ಸಸ್ಯಾವರಣ ಮತ್ತು ಮೇಲ್ಮೈ ಹರಿವು",
+        langBtn: "English",
+        labelsOn: "ಲೇಬಲ್‌ಗಳು: ಆನ್",
+        labelsOff: "ಲೇಬಲ್‌ಗಳು: ಆಫ್",
+        tableBtn: "ಹೋಲಿಕೆ",
+        infoBtn: "ಹೆಚ್ಚಿನ ಮಾಹಿತಿ",
+        rainStart: "ಮಳೆ ಸುರಿಸಿ",
+        rainStop: "ಮಳೆ ನಿಲ್ಲಿಸಿ",
+        reset: "ಮರುಹೊಂದಿಸಿ",
+        tiltLbl: "ಇಳಿಜಾರು ಕೋನ",
+        camFront: "ಮುಂಭಾಗ",
+        camSide: "ಬದಿ ಇಳಿಜಾರು",
+        camTop: "ಮೇಲಿನಿಂದ",
+        compHeading: "ನೇರ ಹೋಲಿಕೆ ಕೋಷ್ಟಕ",
+        thMetric: "ಅಂಶ",
+        thA: "ಬರಿದಾದ ಮಣ್ಣು (A)",
+        thB: "ಸಸ್ಯಾವೃತ ಮಣ್ಣು (B)",
+        rowVol: "ಸಂಗ್ರಹವಾದ ನೀರು (mL)",
+        rowClarity: "ನೀರಿನ ಸ್ಪಷ್ಟತೆ",
+        rowEroded: "ಸವೆದ ಮಣ್ಣು (g)",
+        muddy: "ಕೆಸರುಮಯ",
+        clear: "ಶುದ್ಧ",
+        compHint: "ಮಣ್ಣಿನ ಸವೆತ ಮತ್ತು ನೀರಿನ ಮಬ್ಬುತನವನ್ನು ನೋಡಲು ಯಾವುದೇ ಬಾಟಲ್ ಅಥವಾ ಲೋಟದ ಮೇಲೆ ಕ್ಲಿಕ್ ಮಾಡಿ.",
+        inspVol: "ಸಂಗ್ರಹ",
+        inspLoss: "ಮಣ್ಣಿನ ನಷ್ಟ",
+        inspTurb: "ನೀರಿನ ಮಬ್ಬುತನ",
+        // 3D Labels
+        lblBareSoil: "ಬರಿದಾದ ಮಣ್ಣು (ಬಾಟಲ್ A)",
+        lblVegSoil: "ಸಸ್ಯಾವೃತ ಮಣ್ಣು (ಬಾಟಲ್ B)",
+        lblMudRunoff: "ಮಣ್ಣು-ಮಿಶ್ರಿತ ಹರಿವು",
+        lblClearInf: "ಶುದ್ಧ ನೀರಿನ ಇಂಗುವಿಕೆ",
+        lblRainCup: "200 mL ಮಳೆ ಕಪ್",
+        lblGlassA: "ಲೋಟ A",
+        lblGlassB: "ಲೋಟ B",
+        // Inspection cards
+        bottleATitle: "ಬಾಟಲ್ A • ಬರಿದಾದ ಮಣ್ಣು",
+        bottleANote: "ಮಳೆಹನಿಗಳ ವೇಗ ತಡೆಯಲು ಬೇರುಗಳು ಅಥವಾ ಎಲೆಗಳಿಲ್ಲ. ಮೇಲ್ಮೈ ಹರಿವು ಫಲವತ್ತಾದ ಮಣ್ಣನ್ನು ಕೊಚ್ಚಿಕೊಂಡು ಹೋಗುತ್ತದೆ.",
+        bottleBTitle: "ಬಾಟಲ್ B • ಸಸ್ಯಾವೃತ ಮಣ್ಣು",
+        bottleBNote: "ಹುಲ್ಲು ಮತ್ತು ಒಣ ಎಲೆಗಳು ಮಳೆಹನಿಗಳ ಹೊಡೆತವನ್ನು ತಡೆಯುತ್ತವೆ; ಬೇರುಗಳು ಮಣ್ಣನ್ನು ಭದ್ರವಾಗಿ ಹಿಡಿದಿಟ್ಟುಕೊಳ್ಳುತ್ತವೆ.",
+        glassATitle: "ಲೋಟ A • ಮಣ್ಣು-ಮಿಶ್ರಿತ ಹರಿವು",
+        glassANote: "ಹೆಚ್ಚಿನ ಮಬ್ಬುತನ! ತೇಲುವ ಮಣ್ಣಿನ ಕಣಗಳು ಲೋಟದ ತಳದಲ್ಲಿ ದಪ್ಪ ಕೆಸರಿನ ಪದರವಾಗಿ ಸಂಗ್ರಹವಾಗುತ್ತವೆ.",
+        glassBTitle: "ಲೋಟ B • ಶುದ್ಧ ನೀರಿನ ಇಂಗುವಿಕೆ",
+        glassBNote: "ಕಡಿಮೆ ಮಬ್ಬುತನ! ಸಸ್ಯಾವರಣದ ಮೂಲಕ ನೀರು ನಿಧಾನವಾಗಿ ಶೋಧಿಸಲ್ಪಟ್ಟು ಬಹಳ ಶುದ್ಧವಾಗಿ ಸಂಗ್ರಹವಾಗುತ್ತದೆ.",
+        toastRainOn: "ಮಳೆ ಪ್ರಾರಂಭವಾಗಿದೆ! ಬಾಟಲ್ A ಮತ್ತು B ವ್ಯತ್ಯಾಸ ಗಮನಿಸಿ.",
+        toastRainOff: "ಮಳೆ ನಿಲ್ಲಿಸಲಾಗಿದೆ.",
+        toastReset: "ಮಾದರಿ ಮರುಹೊಂದಿಸಲಾಗಿದೆ.",
+        infoTitle: "ಮಣ್ಣಿನ ಸವೆತ ಮತ್ತು ಅರಣ್ಯ ರಕ್ಷಣೆ — ಮಾಹಿತಿ",
+        infoHTML: `
+          <div class="p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/30">
+            <h3 class="font-bold text-emerald-300 mb-1">1. ಬೇರುಗಳ ಬಂಧನ ಮತ್ತು ಎಲೆಗಳ ಪದರ</h3>
+            <p><strong>ಬಾಟಲ್ B (ಸಸ್ಯಾವೃತ ಮಣ್ಣು)</strong> ನಲ್ಲಿ ಹುಲ್ಲಿನ ಗರಿಗಳು ಮತ್ತು ಒಣ ಎಲೆಗಳು ಮಳೆಹನಿಗಳ ವೇಗವನ್ನು ತಡೆಯುತ್ತವೆ. ಬೇರುಗಳು ಮಣ್ಣಿನ ಕಣಗಳನ್ನು ಭದ್ರವಾಗಿ ಹಿಡಿದಿಟ್ಟುಕೊಳ್ಳುತ್ತವೆ.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-amber-950/60 border border-amber-500/30">
+            <h3 class="font-bold text-amber-300 mb-1">2. ಮೇಲ್ಮಣ್ಣಿನ ಸಂರಕ್ಷಣೆ</h3>
+            <p><strong>ಬಾಟಲ್ A (ಬರಿದಾದ ಮಣ್ಣು)</strong> ನಲ್ಲಿ ಮಳೆಹನಿಗಳು ನೇರವಾಗಿ ಮಣ್ಣಿನ ಮೇಲೆ ಬಿದ್ದು ಫಲವತ್ತಾದ ಮೇಲ್ಮಣ್ಣನ್ನು ಕೊಚ್ಚಿಕೊಂಡು ಹೋಗುತ್ತವೆ.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-sky-950/60 border border-sky-500/30">
+            <h3 class="font-bold text-sky-300 mb-1">3. ಅಂತರ್ಜಲ ಮರುಪೂರಣ</h3>
+            <p>ಸಸ್ಯಾವೃತ ಪ್ರದೇಶಗಳಲ್ಲಿ ನೀರು ನಿಧಾನವಾಗಿ ಭೂಮಿಯೊಳಗೆ ಇಂಗುವುದರಿಂದ ಅಂತರ್ಜಲ ಮಟ್ಟ ಹೆಚ್ಚಾಗುತ್ತದೆ ಮತ್ತು ಪ್ರವಾಹದ ಅಪಾಯ ಕಡಿಮೆಯಾಗುತ್ತದೆ.</p>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-rose-950/60 border border-rose-500/30">
+            <h3 class="font-bold text-rose-300 mb-1">4. ಅರಣ್ಯ ನಾಶ ಮತ್ತು ಇಳಿಜಾರಿನ ಪರಿಣಾಮ</h3>
+            <p>ಮರಗಳನ್ನು ಕಡಿಯುವುದರಿಂದ ಇಳಿಜಾರು ಪ್ರದೇಶಗಳಲ್ಲಿ ಮಣ್ಣಿನ ಸವೆತ ತೀವ್ರವಾಗುತ್ತದೆ. <strong>ಇಳಿಜಾರು ಕೋನ</strong> ಸ್ಲೈಡರ್ ಬದಲಾಯಿಸಿ ಇದರ ಪರಿಣಾಮವನ್ನು ಪರೀಕ್ಷಿಸಿ!</p>
+          </div>
+        `
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // 2. SIMULATION STATE
+    // -------------------------------------------------------------------------
+    let lang = 'en';
+    let labelsVisible = true;
+    let isRaining = false;
+    let tiltDeg = 22;
+    let inspectKey = null; // 'bottleA' | 'bottleB' | 'glassA' | 'glassB' | null
+
+    const state = {
+      rainRemaining: 200, // 200 mL cup
+      volA: 0,      // mL in Glass A
+      volB: 0,      // mL in Glass B
+      erodedA: 0,   // grams of soil eroded into Glass A
+      erodedB: 0    // grams of soil eroded into Glass B
+    };
+
+    // -------------------------------------------------------------------------
+    // 3. PROCEDURAL CANVAS TEXTURES (zero external assets)
+    // -------------------------------------------------------------------------
+    function createWoodTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#9c7853';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 180; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(68, 44, 22, 0.14)' : 'rgba(214, 180, 140, 0.10)';
+        ctx.fillRect(0, Math.random() * 512, 512, 1 + Math.random() * 5);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1.5);
+      return tex;
+    }
+
+    function createSoilTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#6e4a30';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2800; i++) {
+        const r = Math.random();
+        ctx.fillStyle = r > 0.65 ? 'rgba(40,24,12,0.55)' : (r > 0.35 ? 'rgba(130,90,56,0.45)' : 'rgba(170,130,90,0.28)');
+        const s = 1 + Math.random() * 3.5;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, s, s);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createSoilBump() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2200; i++) {
+        const v = Math.floor(80 + Math.random() * 140);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        const s = 1.5 + Math.random() * 4;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, s, s);
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. THREE.JS SCENE, CAMERA, RENDERERS & LIGHTING
+    // -------------------------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    const labelContainer = document.getElementById('label-container');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x162235);
+    scene.fog = new THREE.Fog(0x162235, 13, 30);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    const CAM_PRESETS = {
+      front: { pos: new THREE.Vector3(0, 3.2, 8.8), target: new THREE.Vector3(0, 1.3, 0.3) },
+      side:  { pos: new THREE.Vector3(7.8, 2.7, 2.0), target: new THREE.Vector3(0, 1.2, 0.2) },
+      top:   { pos: new THREE.Vector3(0, 9.2, 2.8), target: new THREE.Vector3(0, 1.1, 0.3) }
+    };
+    let camAnim = null;
+    camera.position.copy(CAM_PRESETS.front.pos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    container.appendChild(renderer.domElement);
+
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    labelContainer.appendChild(labelRenderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(CAM_PRESETS.front.target);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 4;
+    controls.maxDistance = 16;
+    controls.maxPolarAngle = Math.PI * 0.49;
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.9);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+    keyLight.position.set(5, 9, 6);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 25;
+    const sd = 6;
+    keyLight.shadow.camera.left = -sd;
+    keyLight.shadow.camera.right = sd;
+    keyLight.shadow.camera.top = sd;
+    keyLight.shadow.camera.bottom = -sd;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.45);
+    fillLight.position.set(-6, 5, -4);
+    scene.add(fillLight);
+
+    // Classroom Science Table
+    const table = new THREE.Mesh(
+      new THREE.BoxGeometry(11.5, 0.45, 6.2),
+      new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.62, metalness: 0.04 })
+    );
+    table.position.set(0, -0.225, 0.2);
+    table.receiveShadow = true;
+    scene.add(table);
+
+    // -------------------------------------------------------------------------
+    // 5. BOTTLES, SOIL, PROCEDURAL VEGETATION, BOOK STANDS & GLASSES
+    // -------------------------------------------------------------------------
+    const soilTex = createSoilTexture();
+    const soilBump = createSoilBump();
+
+    const bottleGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.12,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    const collectionGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf1f5f9,
+      transparent: true,
+      opacity: 0.30,
+      roughness: 0.08,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+
+    const muddyWaterMat = new THREE.MeshPhysicalMaterial({
+      color: 0x6b4423,
+      transparent: true,
+      opacity: 0.90,
+      roughness: 0.35
+    });
+    const clearWaterMat = new THREE.MeshPhysicalMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.66,
+      roughness: 0.08
+    });
+
+    const hitTargets = [];
+    const highlightMeshes = {};
+    const labels = {};
+
+    function makeLabel(text, cls = '') {
+      const el = document.createElement('div');
+      el.className = 'label-3d ' + cls;
+      el.textContent = text;
+      return new CSS2DObject(el);
+    }
+
+    // Build a cut-open horizontal 1L plastic bottle assembly
+    function buildBottleAssembly(isVegetated, xPos) {
+      // Pivot at front lower edge so tilting raises the back end smoothly
+      const pivot = new THREE.Group();
+      pivot.position.set(xPos, 1.38, 1.05);
+      scene.add(pivot);
+
+      const bottleGroup = new THREE.Group();
+      pivot.add(bottleGroup);
+
+      // Cut-open bottle body (half-cylinder trough oriented along Z)
+      const troughGeo = new THREE.CylinderGeometry(0.68, 0.68, 2.7, 28, 1, true, Math.PI * 0.5, Math.PI);
+      const trough = new THREE.Mesh(troughGeo, bottleGlassMat.clone());
+      trough.rotation.x = Math.PI / 2;
+      trough.position.set(0, 0.32, -1.35);
+      trough.userData.inspectKey = isVegetated ? 'bottleB' : 'bottleA';
+      bottleGroup.add(trough);
+      hitTargets.push(trough);
+
+      // Tapered neck & spout pointing forward (+Z)
+      const neckGeo = new THREE.CylinderGeometry(0.18, 0.64, 0.62, 24, 1, true);
+      const neck = new THREE.Mesh(neckGeo, bottleGlassMat.clone());
+      neck.rotation.x = Math.PI / 2;
+      neck.position.set(0, 0.14, 0.28);
+      bottleGroup.add(neck);
+
+      // Back end cap
+      const backCap = new THREE.Mesh(new THREE.CircleGeometry(0.68, 28, Math.PI, Math.PI), bottleGlassMat.clone());
+      backCap.position.set(0, 0.32, -2.7);
+      backCap.rotation.y = Math.PI;
+      bottleGroup.add(backCap);
+
+      // Highlight outline ring at bottle mouth
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x000000, roughness: 0.4 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 10, 24), ringMat);
+      ring.position.set(0, 0.14, 0.59);
+      bottleGroup.add(ring);
+      highlightMeshes[isVegetated ? 'bottleB' : 'bottleA'] = ringMat;
+
+      // Soil block filling bottom half of bottle
+      const soilMat = new THREE.MeshStandardMaterial({
+        map: soilTex,
+        bumpMap: soilBump,
+        bumpScale: 0.04,
+        color: isVegetated ? 0x5c3e26 : 0x7c5334,
+        roughness: 0.94
+      });
+      const soilBed = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.36, 2.62), soilMat);
+      soilBed.position.set(0, 0.08, -1.35);
+      soilBed.receiveShadow = true;
+      soilBed.castShadow = true;
+      soilBed.userData.inspectKey = isVegetated ? 'bottleB' : 'bottleA';
+      bottleGroup.add(soilBed);
+      hitTargets.push(soilBed);
+
+      // Procedural 3D vegetation for Bottle B
+      if (isVegetated) {
+        // Instanced Grass Blades
+        const bladeGeo = new THREE.ConeGeometry(0.025, 0.38, 4);
+        bladeGeo.translate(0, 0.19, 0);
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65 });
+        const grassCount = 260;
+        const grassInst = new THREE.InstancedMesh(bladeGeo, bladeMat, grassCount);
+        const dummy = new THREE.Object3D();
+        const greenColors = [0x16a34a, 0x22c55e, 0x15803d, 0x4ade80, 0x65a30d];
+        for (let i = 0; i < grassCount; i++) {
+          dummy.position.set(
+            (Math.random() - 0.5) * 1.08,
+            0.25,
+            -2.55 + Math.random() * 2.4
+          );
+          dummy.rotation.set(
+            (Math.random() - 0.5) * 0.45,
+            Math.random() * Math.PI * 2,
+            (Math.random() - 0.5) * 0.45
+          );
+          const sc = 0.65 + Math.random() * 0.85;
+          dummy.scale.set(1, sc, 1);
+          dummy.updateMatrix();
+          grassInst.setMatrixAt(i, dummy.matrix);
+          grassInst.setColorAt(i, new THREE.Color(greenColors[Math.floor(Math.random() * greenColors.length)]));
+        }
+        grassInst.castShadow = true;
+        bottleGroup.add(grassInst);
+
+        // Dry brown leaf litter flakes
+        const leafGeo = new THREE.PlaneGeometry(0.14, 0.08);
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x92400e, side: THREE.DoubleSide, roughness: 0.9 });
+        for (let i = 0; i < 36; i++) {
+          const leaf = new THREE.Mesh(leafGeo, leafMat);
+          leaf.position.set((Math.random() - 0.5) * 1.02, 0.275 + Math.random() * 0.02, -2.5 + Math.random() * 2.3);
+          leaf.rotation.set(-Math.PI / 2 + (Math.random() - 0.5) * 0.4, Math.random() * Math.PI, (Math.random() - 0.5) * 0.3);
+          bottleGroup.add(leaf);
+        }
+
+        // Small twigs
+        const twigMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
+        for (let i = 0; i < 10; i++) {
+          const twig = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.38, 6), twigMat);
+          twig.position.set((Math.random() - 0.5) * 0.9, 0.28, -2.4 + Math.random() * 2.1);
+          twig.rotation.set(Math.PI / 2, (Math.random() - 0.5) * 0.3, Math.random() * Math.PI);
+          bottleGroup.add(twig);
+        }
+      }
+
+      // Label
+      const lbl = makeLabel(isVegetated ? I18N[lang].lblVegSoil : I18N[lang].lblBareSoil, isVegetated ? 'veg' : 'bare');
+      lbl.position.set(0, 0.95, -1.25);
+      bottleGroup.add(lbl);
+      labels[isVegetated ? 'vegSoil' : 'bareSoil'] = lbl;
+
+      // Colorful stacked textbook support stand beneath back end
+      const bookStand = new THREE.Group();
+      const bookColors = [0x2563eb, 0xdc2626, 0x059669, 0xd97706];
+      for (let i = 0; i < 4; i++) {
+        const book = new THREE.Mesh(
+          new THREE.BoxGeometry(1.45, 0.28, 1.05),
+          new THREE.MeshStandardMaterial({ color: bookColors[i], roughness: 0.72 })
+        );
+        book.position.set(xPos, 0.14 + i * 0.28, -1.25);
+        book.castShadow = true;
+        book.receiveShadow = true;
+        bookStand.add(book);
+      }
+      scene.add(bookStand);
+
+      return { pivot, bottleGroup, bookStand };
+    }
+
+    const bottleA = buildBottleAssembly(false, -1.65);
+    const bottleB = buildBottleAssembly(true, 1.65);
+
+    // Collection Glasses placed beneath each bottle spout
+    function buildCollectionGlass(key, xPos, isMuddy) {
+      const g = new THREE.Group();
+      g.position.set(xPos, 0, 1.85);
+      scene.add(g);
+
+      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.45, 1.18, 32, 1, true), collectionGlassMat);
+      shell.position.y = 0.59;
+      shell.userData.inspectKey = key;
+      g.add(shell);
+      hitTargets.push(shell);
+
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 32), collectionGlassMat);
+      base.position.y = 0.03;
+      g.add(base);
+
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x000000 });
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.02, 10, 32), ringMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 1.18;
+      g.add(rim);
+      highlightMeshes[key] = ringMat;
+
+      // Dynamic water volume
+      const water = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.47, 0.42, 1.0, 28),
+        isMuddy ? muddyWaterMat : clearWaterMat
+      );
+      water.position.y = 0.06;
+      water.scale.y = 0.001;
+      water.visible = false;
+      g.add(water);
+
+      // Mud sediment layer settling at the bottom
+      const sediment = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.425, 0.42, 1.0, 24),
+        new THREE.MeshStandardMaterial({ color: 0x3e2412, roughness: 0.98 })
+      );
+      sediment.position.y = 0.06;
+      sediment.scale.y = 0.001;
+      sediment.visible = false;
+      g.add(sediment);
+
+      // Suspended sediment particles inside muddy water
+      const sedParticles = [];
+      if (isMuddy) {
+        const spGeo = new THREE.SphereGeometry(0.025, 6, 6);
+        const spMat = new THREE.MeshBasicMaterial({ color: 0x452612 });
+        for (let i = 0; i < 40; i++) {
+          const p = new THREE.Mesh(spGeo, spMat);
+          p.visible = false;
+          p.userData = {
+            r: Math.random() * 0.36,
+            a: Math.random() * Math.PI * 2,
+            y: 0.1 + Math.random() * 0.7,
+            vy: 0.05 + Math.random() * 0.12
+          };
+          g.add(p);
+          sedParticles.push(p);
+        }
+      }
+
+      const lbl = makeLabel(isMuddy ? I18N[lang].lblMudRunoff : I18N[lang].lblClearInf, isMuddy ? 'bare' : 'veg');
+      lbl.position.set(0, 1.38, 0.25);
+      g.add(lbl);
+      labels[isMuddy ? 'mudRunoff' : 'clearInf'] = lbl;
+
+      const gLbl = makeLabel(isMuddy ? I18N[lang].lblGlassA : I18N[lang].lblGlassB, 'subtle');
+      gLbl.position.set(isMuddy ? -0.78 : 0.78, 0.45, 0.2);
+      g.add(gLbl);
+      labels[isMuddy ? 'glassA' : 'glassB'] = gLbl;
+
+      return { group: g, water, sediment, sedParticles };
+    }
+
+    const glassA = buildCollectionGlass('glassA', -1.65, true);
+    const glassB = buildCollectionGlass('glassB', 1.65, false);
+
+    // Perforated Rain Cup (200 mL) positioned above both bottles
+    const rainCupGroup = new THREE.Group();
+    rainCupGroup.position.set(0, 3.65, -0.35);
+    scene.add(rainCupGroup);
+
+    const cupBody = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.25, 0.48, 32, 1, true), collectionGlassMat);
+    rainCupGroup.add(cupBody);
+    const cupBottom = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.25, 0.06, 32), new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 }));
+    cupBottom.position.y = -0.22;
+    rainCupGroup.add(cupBottom);
+    const rainCupLabel = makeLabel(I18N[lang].lblRainCup, 'rain');
+    rainCupLabel.position.set(0, 0.48, 0);
+    rainCupGroup.add(rainCupLabel);
+    labels.rainCup = rainCupLabel;
+
+    // Animated Raindrop Particles (InstancedMesh)
+    const RAIN_COUNT = 220;
+    const rainGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.22, 6);
+    const rainMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.8 });
+    const rainInst = new THREE.InstancedMesh(rainGeo, rainMat, RAIN_COUNT);
+    rainInst.visible = false;
+    scene.add(rainInst);
+
+    const rainDrops = Array.from({ length: RAIN_COUNT }, () => ({
+      x: (Math.random() - 0.5) * 4.2,
+      y: Math.random() * 3.2 + 0.3,
+      z: -0.35 + (Math.random() - 0.5) * 1.9,
+      speed: 4.8 + Math.random() * 2.5
+    }));
+
+    // Animated Runoff Streams from Spouts
+    const streamA = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.045, 0.9, 10), muddyWaterMat);
+    streamA.position.set(-1.65, 1.05, 1.72);
+    streamA.rotation.x = -0.25;
+    streamA.visible = false;
+    scene.add(streamA);
+
+    const streamB = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.028, 0.9, 10), clearWaterMat);
+    streamB.position.set(1.65, 1.05, 1.72);
+    streamB.rotation.x = -0.25;
+    streamB.visible = false;
+    scene.add(streamB);
+
+    // Apply Tilt Angle to both bottles & book stand height
+    function applyTiltAngle(deg) {
+      tiltDeg = deg;
+      const rad = THREE.MathUtils.degToRad(deg);
+      bottleA.pivot.rotation.x = rad;
+      bottleB.pivot.rotation.x = rad;
+      // Scale book stand height visually to match back elevation
+      const scaleY = 0.65 + (deg - 10) / 25 * 0.72;
+      bottleA.bookStand.scale.y = scaleY;
+      bottleB.bookStand.scale.y = scaleY;
+      document.getElementById('tilt-val').textContent = deg + '°';
+    }
+    applyTiltAngle(tiltDeg);
+
+    // -------------------------------------------------------------------------
+    // 6. RAYCASTER CLICK INSPECTION
+    // -------------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('click', (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(hitTargets, false);
+      if (hits.length > 0 && hits[0].object.userData.inspectKey) {
+        inspectKey = hits[0].object.userData.inspectKey;
+        updateInspectCard();
+      }
+    });
+
+    function updateInspectCard() {
+      Object.keys(highlightMeshes).forEach(k => {
+        highlightMeshes[k].emissive.setHex(k === inspectKey ? 0x38bdf8 : 0x000000);
+        highlightMeshes[k].emissiveIntensity = k === inspectKey ? 0.9 : 0;
+      });
+      const card = document.getElementById('inspect-card');
+      if (!inspectKey) {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+      const t = I18N[lang];
+      const isA = inspectKey.endsWith('A');
+      document.getElementById('insp-dot').style.background = isA ? '#f59e0b' : '#10b981';
+      document.getElementById('insp-title').textContent = t[inspectKey + 'Title'];
+      document.getElementById('insp-note').textContent = t[inspectKey + 'Note'];
+      document.getElementById('insp-lbl-vol').textContent = t.inspVol;
+      document.getElementById('insp-lbl-loss').textContent = t.inspLoss;
+      document.getElementById('insp-lbl-turb').textContent = t.inspTurb;
+      document.getElementById('insp-val-vol').textContent = (isA ? state.volA : state.volB).toFixed(1) + ' mL';
+      document.getElementById('insp-val-loss').textContent = (isA ? state.erodedA : state.erodedB).toFixed(1) + ' g';
+      document.getElementById('insp-val-turb').textContent = isA ? t.muddy : t.clear;
+    }
+
+    document.getElementById('insp-close').addEventListener('click', () => {
+      inspectKey = null;
+      updateInspectCard();
+    });
+
+    // -------------------------------------------------------------------------
+    // 7. UI CONTROLS & BILINGUAL UPDATE
+    // -------------------------------------------------------------------------
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function applyLanguage() {
+      const t = I18N[lang];
+      document.getElementById('ui-title').textContent = t.title;
+      document.getElementById('ui-subtitle').textContent = t.subtitle;
+      document.getElementById('btn-lang').textContent = t.langBtn;
+      document.getElementById('ui-lbl-btn').textContent = labelsVisible ? t.labelsOn : t.labelsOff;
+      document.getElementById('ui-table-btn').textContent = t.tableBtn;
+      document.getElementById('ui-info-btn').textContent = t.infoBtn;
+      document.getElementById('ui-rain-btn').textContent = isRaining ? t.rainStop : t.rainStart;
+      document.getElementById('ui-reset-btn').textContent = t.reset;
+      document.getElementById('ui-tilt-lbl').textContent = t.tiltLbl;
+
+      document.querySelector('[data-cam="front"]').textContent = t.camFront;
+      document.querySelector('[data-cam="side"]').textContent = t.camSide;
+      document.querySelector('[data-cam="top"]').textContent = t.camTop;
+
+      document.getElementById('ui-comp-heading').textContent = t.compHeading;
+      document.getElementById('th-metric').textContent = t.thMetric;
+      document.getElementById('th-bottle-a').textContent = t.thA;
+      document.getElementById('th-bottle-b').textContent = t.thB;
+      document.getElementById('row-vol-lbl').textContent = t.rowVol;
+      document.getElementById('row-clarity-lbl').textContent = t.rowClarity;
+      document.getElementById('row-eroded-lbl').textContent = t.rowEroded;
+      document.getElementById('val-a-clarity').textContent = t.muddy;
+      document.getElementById('val-b-clarity').textContent = t.clear;
+      document.getElementById('ui-comp-hint').textContent = t.compHint;
+
+      document.getElementById('info-modal-title').textContent = t.infoTitle;
+      document.getElementById('info-modal-body').innerHTML = t.infoHTML;
+
+      // Update 3D Labels
+      labels.bareSoil.element.textContent = t.lblBareSoil;
+      labels.vegSoil.element.textContent = t.lblVegSoil;
+      labels.mudRunoff.element.textContent = t.lblMudRunoff;
+      labels.clearInf.element.textContent = t.lblClearInf;
+      labels.rainCup.element.textContent = t.lblRainCup;
+      labels.glassA.element.textContent = t.lblGlassA;
+      labels.glassB.element.textContent = t.lblGlassB;
+
+      updateInspectCard();
+    }
+
+    function updateTableUI() {
+      document.getElementById('val-a-vol').textContent = state.volA.toFixed(1);
+      document.getElementById('val-b-vol').textContent = state.volB.toFixed(1);
+      document.getElementById('val-a-eroded').textContent = state.erodedA.toFixed(1) + ' g';
+      document.getElementById('val-b-eroded').textContent = state.erodedB.toFixed(1) + ' g';
+      if (inspectKey) updateInspectCard();
+    }
+
+    document.getElementById('btn-rain').addEventListener('click', (e) => {
+      isRaining = !isRaining;
+      e.currentTarget.classList.toggle('btn-rain-active', isRaining);
+      document.getElementById('rain-dot').className = isRaining
+        ? 'w-2 h-2 rounded-full bg-white rain-dot'
+        : 'w-2 h-2 rounded-full bg-sky-200';
+      document.getElementById('ui-rain-btn').textContent = isRaining ? I18N[lang].rainStop : I18N[lang].rainStart;
+      rainInst.visible = isRaining;
+      streamA.visible = isRaining;
+      streamB.visible = isRaining;
+      showToast(isRaining ? I18N[lang].toastRainOn : I18N[lang].toastRainOff);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      isRaining = false;
+      state.rainRemaining = 200;
+      state.volA = 0; state.volB = 0;
+      state.erodedA = 0; state.erodedB = 0;
+
+      rainInst.visible = false;
+      streamA.visible = false;
+      streamB.visible = false;
+      document.getElementById('btn-rain').classList.remove('btn-rain-active');
+      document.getElementById('rain-dot').className = 'w-2 h-2 rounded-full bg-sky-200';
+      document.getElementById('ui-rain-btn').textContent = I18N[lang].rainStart;
+
+      [glassA, glassB].forEach(g => {
+        g.water.visible = false; g.water.scale.y = 0.001;
+        g.sediment.visible = false; g.sediment.scale.y = 0.001;
+        g.sedParticles.forEach(p => { p.visible = false; });
+      });
+
+      updateTableUI();
+      showToast(I18N[lang].toastReset);
+    });
+
+    document.getElementById('tilt-slider').addEventListener('input', (e) => {
+      applyTiltAngle(parseInt(e.target.value, 10));
+    });
+
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('btn-active'));
+        btn.classList.add('btn-active');
+        const p = CAM_PRESETS[btn.dataset.cam];
+        camAnim = { pos: p.pos.clone(), target: p.target.clone() };
+      });
+    });
+
+    document.getElementById('btn-labels').addEventListener('click', (e) => {
+      labelsVisible = !labelsVisible;
+      document.getElementById('label-container').classList.toggle('labels-hidden', !labelsVisible);
+      e.currentTarget.classList.toggle('btn-active', labelsVisible);
+      document.getElementById('ui-lbl-btn').textContent = labelsVisible ? I18N[lang].labelsOn : I18N[lang].labelsOff;
+    });
+
+    document.getElementById('btn-table').addEventListener('click', (e) => {
+      const panel = document.getElementById('comp-panel');
+      const hidden = panel.classList.toggle('hidden');
+      e.currentTarget.classList.toggle('btn-active', !hidden);
+    });
+    document.getElementById('comp-close').addEventListener('click', () => {
+      document.getElementById('comp-panel').classList.add('hidden');
+      document.getElementById('btn-table').classList.remove('btn-active');
+    });
+
+    document.getElementById('btn-lang').addEventListener('click', () => {
+      lang = lang === 'en' ? 'kn' : 'en';
+      applyLanguage();
+    });
+
+    document.getElementById('btn-info').addEventListener('click', () => {
+      document.getElementById('info-modal').classList.remove('hidden');
+    });
+    document.getElementById('info-close').addEventListener('click', () => {
+      document.getElementById('info-modal').classList.add('hidden');
+    });
+    document.getElementById('info-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'info-modal') document.getElementById('info-modal').classList.add('hidden');
+    });
+
+    // -------------------------------------------------------------------------
+    // 8. ANIMATION LOOP (Rain Particles, Runoff Scaling, Sediment Settling)
+    // -------------------------------------------------------------------------
+    const clock = new THREE.Clock();
+    const dummy = new THREE.Object3D();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Smooth Camera Preset Lerp
+      if (camAnim) {
+        camera.position.lerp(camAnim.pos, dt * 5);
+        controls.target.lerp(camAnim.target, dt * 5);
+        if (camera.position.distanceTo(camAnim.pos) < 0.05) camAnim = null;
+      }
+      controls.update();
+
+      // Update Raindrops & Runoff
+      if (isRaining) {
+        const slopeFactor = tiltDeg / 22; // Faster runoff & erosion on steeper slopes
+        for (let i = 0; i < RAIN_COUNT; i++) {
+          const d = rainDrops[i];
+          d.y -= d.speed * dt;
+          if (d.y < 0.35) {
+            d.y = 3.4;
+            d.x = (Math.random() - 0.5) * 4.2;
+          }
+          dummy.position.set(d.x, d.y, d.z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.updateMatrix();
+          rainInst.setMatrixAt(i, dummy.matrix);
+        }
+        rainInst.instanceMatrix.needsUpdate = true;
+
+        // Fill Collection Glasses (max 100 mL each)
+        state.volA = Math.min(100, state.volA + 14.5 * slopeFactor * dt);
+        state.volB = Math.min(100, state.volB + 5.8 * Math.pow(slopeFactor, 0.5) * dt);
+        state.erodedA = Math.min(48, state.erodedA + 6.4 * slopeFactor * dt);
+        state.erodedB = Math.min(3.5, state.erodedB + 0.32 * slopeFactor * dt);
+
+        streamA.visible = state.volA < 100;
+        streamB.visible = state.volB < 100;
+        updateTableUI();
+      }
+
+      // Dynamic Water Level & Settling Mud Layer
+      const rA = state.volA / 100;
+      if (rA > 0.005) {
+        glassA.water.visible = true;
+        glassA.water.scale.y = rA;
+        glassA.water.position.y = 0.06 + rA * 0.5;
+      }
+      const sA = Math.min(0.28, (state.erodedA / 48) * 0.28);
+      if (sA > 0.004) {
+        glassA.sediment.visible = true;
+        glassA.sediment.scale.y = sA;
+        glassA.sediment.position.y = 0.06 + sA * 0.5;
+      }
+
+      // Suspended sediment particles swirling and settling in Glass A
+      glassA.sedParticles.forEach(p => {
+        if (rA > 0.05) {
+          p.visible = true;
+          p.userData.y -= (isRaining ? 0.02 : p.userData.vy) * dt;
+          if (p.userData.y < 0.08 + sA) {
+            p.userData.y = isRaining ? 0.08 + rA * 0.9 : 0.08 + sA;
+          }
+          p.position.set(
+            Math.cos(p.userData.a) * p.userData.r,
+            p.userData.y,
+            Math.sin(p.userData.a) * p.userData.r
+          );
+          if (isRaining) p.userData.a += dt * 0.8;
+        }
+      });
+
+      const rB = state.volB / 100;
+      if (rB > 0.005) {
+        glassB.water.visible = true;
+        glassB.water.scale.y = rB;
+        glassB.water.position.y = 0.06 + rB * 0.5;
+      }
+      const sB = Math.min(0.03, (state.erodedB / 48) * 0.28);
+      if (sB > 0.002) {
+        glassB.sediment.visible = true;
+        glassB.sediment.scale.y = sB;
+        glassB.sediment.position.y = 0.06 + sB * 0.5;
+      }
+
+      renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = () => {
+      applyLanguage();
+      updateTableUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
